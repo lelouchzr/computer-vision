@@ -1,12 +1,27 @@
-# Générateur de photos de mots fléchés
+# Arrowword photo generator
 
-Génère des images qui ressemblent à des photos de grilles de mots fléchés prises au téléphone : page de magazine ou de journal posée sur une table, écriture au stylo ou au crayon, éclairage inégal, perspective, flou et bruit. Chaque image est annotée automatiquement.
+*[Version française](README.fr.md)*
 
-Le projet ne résout pas les grilles. La solution figure dans les annotations parce que le générateur construit lui-même chaque grille.
+Generates images that look like phone photos of French arrowword puzzles (*mots fléchés*): a magazine or newspaper page lying on a table, pen or pencil handwriting, uneven lighting, perspective, blur and noise. Every image is annotated automatically.
+
+The project does not solve puzzles. The solution is part of the annotations because the generator builds each grid itself.
+
+**Language:** code, options and annotation keys are in English. The data stays in French: clues, answers and all text printed on the pages.
+
+## What is an arrowword?
+
+A crossword whose clues are written inside the grid. An arrow starts from each clue and shows where its answer begins and in which direction it reads. A clue cell holds one or two clues. There are four kinds of arrows:
+
+| `type` | Leaves the clue cell | The answer reads |
+| --- | --- | --- |
+| `right` | to the right | to the right |
+| `down` | downwards | downwards |
+| `right_down` | to the right | downwards |
+| `down_right` | downwards | to the right |
 
 ## Installation
 
-Python 3.12 ou plus récent.
+Python 3.12 or later.
 
 ```
 python -m venv .venv
@@ -15,78 +30,83 @@ source .venv/bin/activate       # Linux, macOS
 pip install -r requirements.txt
 ```
 
-Au premier lancement, le CSV des définitions (2 Mo) et les polices (4 Mo) sont téléchargés dans `.donnees/`. Leur version est figée et leur empreinte vérifiée.
+The first run downloads the clue CSV (2 MB) and the fonts (4 MB) into `.data/`. Their versions are pinned and their checksums verified.
 
-## Utilisation
+## Usage
 
 ```
-python -m motsfleches --nombre 500 --graine 42 --sortie sortie --processus 4
+python -m arrowword --count 500 --seed 42 --output output --workers 4
 ```
 
-| Option | Rôle | Défaut |
+| Option | Purpose | Default |
 | --- | --- | --- |
-| `-n`, `--nombre` | nombre d'images | 20 |
-| `--lignes`, `--colonnes` | taille de grille, fixe (`12`) ou tirée dans un intervalle (`10-15`), de 5 à 25 | `10-15`, `8-12` |
-| `--graine` | graine aléatoire | 0 |
-| `--sortie` | dossier de sortie, vide ou inexistant | `sortie` |
-| `--repartition` | parts train/val/test | `80/10/10` |
-| `--taille-image` | grand côté des photos, en pixels | 2000 |
-| `--apercu` | écrit aussi une copie avec les annotations dessinées | non |
-| `--processus` | images produites en parallèle | 1 |
-| `--cache` | dossier des fichiers téléchargés | `.donnees` |
+| `-n`, `--count` | number of images | 20 |
+| `--rows`, `--cols` | grid size, fixed (`12`) or drawn from a range (`10-15`), from 5 to 25 | `10-15`, `8-12` |
+| `--seed` | random seed | 0 |
+| `--output` | output folder, empty or missing | `output` |
+| `--split` | train/val/test shares | `80/10/10` |
+| `--image-size` | long side of the photos, in pixels | 2000 |
+| `--preview` | also write a copy with the annotations drawn on it | off |
+| `--workers` | images produced in parallel | 1 |
+| `--cache` | folder of the downloaded files | `.data` |
 
-La même graine et les mêmes options donnent des fichiers identiques, quel que soit `--processus`, tant que les versions des bibliothèques ne changent pas.
+The same seed and options give identical files, whatever the value of `--workers`, as long as the library versions do not change.
 
-## Fichiers produits
+## Output
 
 ```
-sortie/
-  data.yaml                    configuration YOLO
-  images/{train,val,test}/     photos JPEG
-  labels/{train,val,test}/     boîtes YOLO
-  annotations/{train,val,test}/  un JSON par image
-  apercus/                     avec --apercu
+output/
+  data.yaml                      YOLO configuration
+  images/{train,val,test}/       JPEG photos
+  labels/{train,val,test}/       YOLO boxes
+  annotations/{train,val,test}/  one JSON per image
+  previews/                      with --preview
 ```
 
-Classes YOLO : `0` case lettre, `1` case définition, `2` flèche.
+YOLO classes: `0` `letter_cell`, `1` `clue_cell`, `2` `arrow`.
 
-Chaque JSON contient :
+Each JSON contains:
 
-- `grille` : nombre de lignes et de colonnes, et contour dans la photo ;
-- `cases` : ligne, colonne, type, `solution` et `lettre_visible` (`null` si la case est vide sur la photo) ;
-- `definitions` : texte d'origine et texte imprimé, position de chaque ligne de texte, flèche (`sortie`, `lecture`, `coudee`), réponse et liste de ses cases ;
-- `solution` : la grille complète, `#` pour une case définition.
+- `grid`: number of rows and columns, and outline in the photo;
+- `cells`: row, column, type (`letter` or `clue`), `solution` and `visible_letter` (`null` if the cell is empty in the photo);
+- `clues`: original and printed text, position of each line of text, arrow (`type`, `exit`, `reading`, `bent`), answer and list of its cells;
+- `solution`: the whole grid, with `#` for a clue cell;
+- `fill`: `empty`, `partial` or `full`.
 
-Chaque position est donnée en pixels sous deux formes : `quadrilatere` (coins haut-gauche, haut-droit, bas-droit, bas-gauche) et `boite` (`x0, y0, x1, y1`). Les positions passent par le même modèle d'appareil photo que l'image : perspective, rotation, courbure de la page et distorsion de l'objectif.
+Every position is given in pixels in two forms: `quad` (top-left, top-right, bottom-right, bottom-left corners) and `box` (`x0, y0, x1, y1`). Positions go through the same camera model as the image: perspective, rotation, page curvature and lens distortion.
 
-## Fonctionnement
+## How it works
 
-| Module | Rôle |
+| Module | Purpose |
 | --- | --- |
-| `donnees.py` | téléchargement et lecture des définitions et des polices |
-| `grille.py` | placement des cases, remplissage par retour arrière, validation |
-| `rendu.py` | dessin de la page imprimée et de l'écriture |
-| `photo.py` | appareil photo, table, stylo, lumière, flou, bruit, JPEG |
-| `export.py` | YOLO, JSON et aperçus |
-| `cli.py` | ligne de commande |
+| `data.py` | download and reading of the clues and fonts |
+| `grid.py` | cell placement, backtracking fill, validation |
+| `render.py` | drawing of the printed page and of the handwriting |
+| `photo.py` | camera, table, pen, light, blur, noise, JPEG |
+| `export.py` | YOLO, JSON and previews |
+| `cli.py` | command line |
 
-Les définitions du split `test` du CSV n'apparaissent que dans les images de test. Elles sont trop peu nombreuses pour remplir des grilles entières : les images de test contiennent donc aussi des définitions de `train`. Le champ `source.split` de chaque définition permet de les distinguer.
+Clues from the `test` split of the CSV only appear in test images. There are too few of them to fill whole grids, so test images also contain clues from `train`. The `source.split` field of each clue tells them apart.
 
-## Limites
+## Limitations
 
-- Les images restent synthétiques. Gardez quelques vraies photos annotées à la main pour mesurer les résultats d'un modèle.
-- L'écriture vient de neuf polices, déformées lettre par lettre. Elle est moins variée que celle de vrais joueurs.
-- La grille est toujours entière dans le cadre, et aucun objet ne la recouvre.
+- The images are synthetic. Keep a few real photos, annotated by hand, to measure the results of a model.
+- The handwriting comes from nine fonts, distorted letter by letter. It is less varied than that of real players.
+- The grid is always entirely in the frame, and no object covers it.
 
-## Tests
+## Contributing
+
+Run the tests before opening a pull request:
 
 ```
 python -m pytest
 ```
 
-Ils vérifient la validité des grilles, l'alignement des annotations (des repères photographiés sont retrouvés dans les pixels de l'image), la reproductibilité et la ligne de commande.
+They check grid validity, annotation alignment (photographed markers are located in the pixels of the image), reproducibility and the command line.
 
-## Crédits
+Random draws happen in a fixed order: adding, removing or moving one changes the images produced by a given seed. Mention it in the pull request.
 
-- Définitions : [La Petite Case](https://www.lapetitecase.fr), jeu de données [mots-fleches-definitions](https://huggingface.co/datasets/lapetitecase/mots-fleches-definitions), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr). Les définitions de plus de 36 caractères sont écartées et certaines sont imprimées en capitales. Conservez ce crédit si vous diffusez les images.
-- Polices : [Google Fonts](https://github.com/google/fonts), licence SIL Open Font License.
+## Credits
+
+- Clues: [La Petite Case](https://www.lapetitecase.fr), [mots-fleches-definitions](https://huggingface.co/datasets/lapetitecase/mots-fleches-definitions) dataset, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) license. Clues longer than 36 characters are left out and some are printed in capitals. Keep this credit if you share the images.
+- Fonts: [Google Fonts](https://github.com/google/fonts), SIL Open Font License.

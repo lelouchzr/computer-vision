@@ -5,20 +5,20 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from motsfleches.donnees import lire_definitions, obtenir_csv, obtenir_polices  # noqa: E402
-from motsfleches.grille import Lexique  # noqa: E402
+from arrowword.data import fetch_csv, fetch_fonts, read_clues  # noqa: E402
+from arrowword.grid import Lexicon  # noqa: E402
 
 
 @pytest.fixture(scope="session")
-def definitions():
-    return lire_definitions(obtenir_csv())
+def clues():
+    return read_clues(fetch_csv())
 
 
 @pytest.fixture(scope="session")
-def lexique(definitions):
-    return Lexique([d for d in definitions if d.split == "train"])
+def lexicon(clues):
+    return Lexicon([c for c in clues if c.split == "train"])
 
 
 @pytest.fixture(scope="session")
-def polices():
-    return obtenir_polices()
+def fonts():
+    return fetch_fonts()

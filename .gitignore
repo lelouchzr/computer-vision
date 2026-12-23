@@ -222,8 +222,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Générateur de mots fléchés : données téléchargées, dépendances locales et images produites
+# Arrowword generator: downloaded data, local dependencies and generated images
 .deps/
-.donnees/
-/sortie*/
-/apercu*/
+.data/
+/output*/

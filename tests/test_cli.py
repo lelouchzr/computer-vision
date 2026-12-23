@@ -2,68 +2,68 @@ import json
 
 import pytest
 
-from motsfleches.cli import analyser, main, repartir
+from arrowword.cli import assign_splits, main, parse_arguments
 
-OPTIONS = ["-n", "3", "--lignes", "8", "--colonnes", "7-8", "--taille-image", "500", "--repartition", "34/33/33"]
+OPTIONS = ["-n", "3", "--rows", "8", "--cols", "7-8", "--image-size", "500", "--split", "34/33/33"]
 
 
-def lancer(dossier, graine):
-    main([*OPTIONS, "--graine", str(graine), "--sortie", str(dossier)])
-    return {f.relative_to(dossier).as_posix(): f.read_bytes() for f in dossier.rglob("*") if f.is_file()}
+def run(folder, seed):
+    main([*OPTIONS, "--seed", str(seed), "--output", str(folder)])
+    return {f.relative_to(folder).as_posix(): f.read_bytes() for f in folder.rglob("*") if f.is_file()}
 
 
 @pytest.fixture(scope="module")
-def production(tmp_path_factory):
-    return lancer(tmp_path_factory.mktemp("a"), 7)
+def dataset(tmp_path_factory):
+    return run(tmp_path_factory.mktemp("a"), 7)
 
 
-def test_meme_graine_memes_fichiers(production, tmp_path):
-    assert lancer(tmp_path, 7) == production
+def test_same_seed_gives_same_files(dataset, tmp_path):
+    assert run(tmp_path, 7) == dataset
 
 
-def test_graine_differente_images_differentes(production, tmp_path):
-    autres = lancer(tmp_path, 8)
-    images = {v for k, v in production.items() if k.endswith(".jpg")}
-    assert images.isdisjoint(v for k, v in autres.items() if k.endswith(".jpg"))
+def test_different_seed_gives_different_images(dataset, tmp_path):
+    others = run(tmp_path, 8)
+    images = {v for k, v in dataset.items() if k.endswith(".jpg")}
+    assert images.isdisjoint(v for k, v in others.items() if k.endswith(".jpg"))
 
 
-def test_annotations_completes_et_dans_l_image(production):
-    jsons = [k for k in production if k.endswith(".json")]
-    assert len(jsons) == 3
-    for chemin in jsons:
-        a = json.loads(production[chemin])
-        lignes = production[chemin.replace("annotations/", "labels/").replace(".json", ".txt")].decode().splitlines()
-        assert len(lignes) == len(a["cases"]) + len(a["definitions"])
-        assert len(a["cases"]) == a["grille"]["lignes"] * a["grille"]["colonnes"]
-        for ligne in lignes:
-            classe, x, y, w, h = ligne.split()
+def test_annotations_are_complete_and_inside_the_image(dataset):
+    paths = [k for k in dataset if k.endswith(".json")]
+    assert len(paths) == 3
+    for path in paths:
+        a = json.loads(dataset[path])
+        lines = dataset[path.replace("annotations/", "labels/").replace(".json", ".txt")].decode().splitlines()
+        assert len(lines) == len(a["cells"]) + len(a["clues"])
+        assert len(a["cells"]) == a["grid"]["rows"] * a["grid"]["cols"]
+        for line in lines:
+            label, x, y, w, h = line.split()
             x, y, w, h = map(float, (x, y, w, h))
-            assert classe in "012" and w > 0 and h > 0
+            assert label in "012" and w > 0 and h > 0
             assert min(x - w / 2, y - h / 2) >= -1e-5 and max(x + w / 2, y + h / 2) <= 1 + 1e-5
-        for d in a["definitions"]:
-            assert "".join(a["solution"][l][c] for l, c in d["mot"]["cases"]) == d["mot"]["reponse"]
+        for clue in a["clues"]:
+            assert "".join(a["solution"][r][c] for r, c in clue["word"]["cells"]) == clue["word"]["answer"]
 
 
-def test_definitions_de_test_absentes_de_train_et_val(production):
-    for chemin, contenu in production.items():
-        if chemin.endswith(".json") and "/test/" not in chemin:
-            assert {d["source"]["split"] for d in json.loads(contenu)["definitions"]} == {"train"}
+def test_test_clues_are_absent_from_train_and_val(dataset):
+    for path, content in dataset.items():
+        if path.endswith(".json") and "/test/" not in path:
+            assert {clue["source"]["split"] for clue in json.loads(content)["clues"]} == {"train"}
 
 
-def test_repartition():
-    splits = repartir(25, (0.8, 0.1, 0.1), 0)
+def test_assign_splits():
+    splits = assign_splits(25, (0.8, 0.1, 0.1), 0)
     assert len(splits) == 25 and splits.count("train") == 20
-    assert repartir(10, (1.0, 0.0, 0.0), 0) == ["train"] * 10
+    assert assign_splits(10, (1.0, 0.0, 0.0), 0) == ["train"] * 10
 
 
-def test_dossier_non_vide_refuse(tmp_path):
-    (tmp_path / "a_garder.txt").write_text("x")
+def test_non_empty_folder_is_rejected(tmp_path):
+    (tmp_path / "keep_me.txt").write_text("x")
     with pytest.raises(SystemExit):
-        main(["-n", "1", "--sortie", str(tmp_path)])
-    assert (tmp_path / "a_garder.txt").exists()
+        main(["-n", "1", "--output", str(tmp_path)])
+    assert (tmp_path / "keep_me.txt").exists()
 
 
-@pytest.mark.parametrize("arguments", [["--lignes", "4"], ["--lignes", "12-10"], ["--repartition", "80/20"], ["-n", "0"]])
-def test_options_invalides(arguments):
+@pytest.mark.parametrize("arguments", [["--rows", "4"], ["--rows", "12-10"], ["--split", "80/20"], ["-n", "0"]])
+def test_invalid_options(arguments):
     with pytest.raises(SystemExit):
-        analyser(arguments)
+        parse_arguments(arguments)
