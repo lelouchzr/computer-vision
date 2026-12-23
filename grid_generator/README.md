@@ -2,6 +2,10 @@
 
 Generates realistic photos of French arrowword grids, with their annotations. It does not solve them.
 
+| Empty | Filled | With boxes |
+| --- | --- | --- |
+| ![Photo of an empty grid](examples/empty.jpg) | ![Photo of a filled grid](examples/filled.jpg) | ![Photo with its annotation boxes](examples/annotated.jpg) |
+
 ## Usage
 
 Python 3.12+, from the repository root:
