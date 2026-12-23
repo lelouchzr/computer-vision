@@ -222,7 +222,6 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Arrowword generator: downloaded data, local dependencies and generated images
-.deps/
-.data/
-/output*/
+# Downloaded and generated data, local dependencies
+/data/
+/.deps/

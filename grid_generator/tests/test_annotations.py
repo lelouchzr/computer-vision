@@ -6,9 +6,9 @@ import cv2
 import numpy as np
 import pytest
 
-from arrowword.grid import Arrow, generate_grid
-from arrowword.photo import take_photo
-from arrowword.render import _draw_arrow, draw_page, fit_text, rectangle
+from grid_generator.grid import Arrow, generate_grid
+from grid_generator.photo import take_photo
+from grid_generator.render import _draw_arrow, draw_page, fit_text, rectangle
 
 
 @pytest.mark.parametrize("seed", range(6))

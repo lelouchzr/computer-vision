@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from arrowword.grid import Arrow, Word, find_runs, generate_grid, validate
+from grid_generator.grid import Arrow, Word, find_runs, generate_grid, validate
 
 
 @pytest.mark.parametrize("rows, cols", [(5, 5), (8, 8), (10, 13), (14, 11), (15, 12)])

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from arrowword.cli import assign_splits, main, parse_arguments
+from grid_generator.cli import assign_splits, main, parse_arguments
 
 OPTIONS = ["-n", "3", "--rows", "8", "--cols", "7-8", "--image-size", "500", "--split", "34/33/33"]
 

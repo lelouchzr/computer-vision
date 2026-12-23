@@ -1,0 +1,40 @@
+# Grid generator
+
+Generates realistic photos of French arrowword grids, with their annotations. It does not solve them.
+
+## Usage
+
+Python 3.12+, from the repository root:
+
+```
+pip install -r grid_generator/requirements.txt
+python -m grid_generator --count 100 --seed 42 --preview
+```
+
+`--preview` also saves the photos with their boxes drawn. See `--help` for all options. The same seed gives the same images.
+
+The first run downloads the clues and fonts to `data/raw/`.
+
+## Output
+
+Written to `data/generated/`, or to the empty folder given with `--output`:
+
+| Path | Content |
+| --- | --- |
+| `images/` | JPEG photos |
+| `labels/` | YOLO boxes: `letter_cell`, `clue_cell`, `arrow` |
+| `annotations/` | JSON: cells, clues, arrows, solution |
+| `previews/` | Photos with boxes, if requested |
+
+Images, labels and annotations are split into `train`, `val` and `test`. JSON positions are in pixels: `quad` for the four corners, `box` for `x0, y0, x1, y1`.
+
+## Tests
+
+```
+python -m pytest grid_generator
+```
+
+## Credits
+
+- Clues: [La Petite Case](https://www.lapetitecase.fr) ([dataset](https://huggingface.co/datasets/lapetitecase/mots-fleches-definitions)), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), filtered by length. Keep this credit when sharing images.
+- Fonts: [Google Fonts](https://github.com/google/fonts), SIL Open Font License.

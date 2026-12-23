@@ -10,7 +10,9 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = ROOT / ".data"
+DATA = ROOT / "data"
+CACHE = DATA / "raw"
+OUTPUT = DATA / "generated"
 
 CSV_REVISION = "bcbb88898442c592c003dc9f9e38b0333cdf6e7c"
 CSV_URL = (

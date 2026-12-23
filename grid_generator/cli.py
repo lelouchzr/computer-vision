@@ -1,4 +1,4 @@
-"""Command line: python -m arrowword --count 100 --seed 42 --output output"""
+"""Command line: python -m grid_generator --count 100 --seed 42"""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .data import CACHE, fetch_csv, fetch_fonts, read_clues
+from .data import CACHE, OUTPUT, fetch_csv, fetch_fonts, read_clues
 from .export import annotate, write_config, write_sample
 from .grid import Lexicon, generate_grid
 from .photo import take_photo
@@ -101,17 +101,17 @@ def generate_image(index: int, split: str, options: argparse.Namespace) -> str:
 
 
 def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(prog="python -m arrowword", description="Generate annotated synthetic photos of French arrowword grids.")
+    p = argparse.ArgumentParser(prog="python -m grid_generator", description="Generate annotated synthetic photos of French arrowword grids.")
     p.add_argument("-n", "--count", type=positive_int, default=20, help="number of images (default: 20)")
     p.add_argument("--rows", type=size_range, default=(10, 15), help='number of rows, fixed or "min-max" (default: 10-15)')
     p.add_argument("--cols", type=size_range, default=(8, 12), help='number of columns, fixed or "min-max" (default: 8-12)')
     p.add_argument("--seed", type=int, default=0, help="random seed (default: 0)")
-    p.add_argument("--output", type=Path, default=Path("output"), help="output folder (default: output)")
+    p.add_argument("--output", type=Path, default=OUTPUT, help="output folder (default: data/generated)")
     p.add_argument("--split", type=split_ratios, default=(0.8, 0.1, 0.1), help="train/val/test shares (default: 80/10/10)")
     p.add_argument("--image-size", type=positive_int, default=2000, help="long side of the photos, in pixels (default: 2000)")
     p.add_argument("--preview", action="store_true", help="also write a copy with the annotations drawn on it")
     p.add_argument("--workers", type=positive_int, default=1, help="number of parallel processes (default: 1)")
-    p.add_argument("--cache", type=Path, default=CACHE, help="folder of the downloaded CSV and fonts")
+    p.add_argument("--cache", type=Path, default=CACHE, help="folder of the downloaded CSV and fonts (default: data/raw)")
     options = p.parse_args(arguments)
     if options.seed < 0:
         p.error("the seed must be zero or positive")
