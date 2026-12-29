@@ -19,6 +19,18 @@ python -m grid_generator --count 100 --seed 42 --preview
 
 The first run downloads the clues and fonts to `data/raw/`.
 
+## Difficult photos
+
+`--scenario` exaggerates one defect of the photo, to test a detector in bad conditions:
+
+![One photo per scenario](examples/scenarios.jpg)
+
+```
+python -m grid_generator --count 200 --seed 31 --scenario all --output data/hard
+```
+
+`mixed` combines two or three milder defects, `all` uses every scenario in turn, and `usual` is the default. The scenario is saved in the annotation.
+
 ## Output
 
 Written to `data/generated/`, or to the empty folder given with `--output`:
