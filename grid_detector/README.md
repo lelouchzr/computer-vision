@@ -11,7 +11,7 @@ Blue: clue, green: letter, grey: empty. Red arrows show the reading direction of
 Python 3.12+, from the repository root:
 
 ```
-pip install -r grid_detector/requirements.txt
+pip install -e ".[detector]"
 python -m grid_detector photo.jpg
 ```
 
@@ -67,7 +67,7 @@ A grid with wrong dimensions counts as entirely wrong. Difficult photos by situa
 To reproduce:
 
 ```
-pip install -r grid_generator/requirements.txt
+pip install -e ".[dev]"
 python -m grid_generator --count 100 --seed 777 --split 0/0/100 --output data/final_test
 python -m grid_detector.evaluate --data data/final_test --split test
 python -m grid_generator --count 150 --seed 32 --split 0/0/100 --scenario all --output data/hard_final
@@ -84,6 +84,6 @@ python -m grid_detector.evaluate --data data/hard_final --split test
 ## Tests
 
 ```
-pip install -r grid_generator/requirements.txt
+pip install -e ".[dev]"
 python -m pytest grid_detector
 ```
