@@ -11,6 +11,7 @@ from grid_detector.cli import main
 from grid_detector.detector import detect, to_json
 from grid_detector.evaluate import compare, summarize
 from grid_detector.locate import CELL_SIZE, GridNotFound
+from grid_generator.scenario import Shot
 
 
 def test_photo_is_entirely_recognised(photo):
@@ -19,6 +20,26 @@ def test_photo_is_entirely_recognised(photo):
     result = compare(to_json(detect(image), image, "photo.jpg"), truth)
     assert result["perfect"]
     assert result["corner_error"] < 0.03
+
+
+@pytest.mark.parametrize(
+    "shot",
+    [
+        Shot(roll=90),
+        Shot(roll=180),
+        Shot(roll=-60),
+        Shot(tilt=45, azimuth=90),
+        Shot(tilt=45, azimuth=0),
+        Shot(exposure=0.25, noise=3),
+        Shot(defocus=2.0),
+        Shot(detail=0.5, quality=25),
+    ],
+    ids=["sideways", "upside_down", "oblique", "from_below", "from_the_side", "dark", "blurry", "compressed"],
+)
+def test_difficult_photo_is_entirely_recognised(take, shot):
+    jpeg, truth = take(shot)
+    image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+    assert compare(to_json(detect(image), image, "photo.jpg"), truth)["perfect"]
 
 
 @pytest.mark.parametrize("seed", [1, 2, 4])
@@ -75,15 +96,19 @@ def test_command_writes_its_files(photo, tmp_path):
     jpeg, truth = photo
     source = tmp_path / "été.jpg"
     source.write_bytes(jpeg)
-    main([str(source), "--output", str(tmp_path / "out"), "--cells"])
     folder = tmp_path / "out" / "été"
+    (folder / "cells").mkdir(parents=True)
+    (folder / "cells" / "00_00_old.png").touch()  # left by a previous run
+    main([str(source), "--output", str(tmp_path / "out")])
     result = json.loads((folder / "grid.json").read_text(encoding="utf-8"))
     assert result["grid"]["rows"] == 11 and result["grid"]["cols"] == 9
     assert all(cell["letter"] is None for cell in result["cells"])
     assert (folder / "overlay.jpg").exists()
-    cells = list((folder / "cells").glob("*.png"))
+    cells = sorted((folder / "cells").glob("*.png"))
     assert len(cells) == 99
-    assert cv2.imdecode(np.frombuffer(cells[0].read_bytes(), np.uint8), 1).shape == (CELL_SIZE, CELL_SIZE, 3)
+    grid, first_cell = [cv2.imdecode(np.frombuffer(p.read_bytes(), np.uint8), 1) for p in (folder / "grid.png", cells[0])]
+    assert grid.shape == (11 * CELL_SIZE, 9 * CELL_SIZE, 3)
+    assert np.array_equal(first_cell, grid[:CELL_SIZE, :CELL_SIZE])
 
 
 @pytest.mark.parametrize("content", [b"not an image", None])

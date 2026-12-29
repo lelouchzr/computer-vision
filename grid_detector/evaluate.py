@@ -42,6 +42,7 @@ def compare(found: dict | None, truth: dict) -> dict:
         corner_error = float(np.linalg.norm(quads[0] - quads[1], axis=2).mean() / cell_side)
     return {
         "image": truth["image"],
+        "scenario": truth.get("scenario", "usual"),
         "located": located,
         "corner_error": corner_error,
         "cells": Counter((kind, types.get(cell, "missed")) for cell, kind in expected_types.items()),
@@ -68,6 +69,22 @@ def evaluate_image(annotation: Path) -> dict:
     return compare(found, truth)
 
 
+def ratio(a: float, b: float) -> float | None:
+    return round(a / b, 4) if b else None
+
+
+def _summarize_scenario(results: list[dict]) -> dict:
+    """Main measures for one kind of photo. A missed grid counts as entirely wrong."""
+    cells = sum((r["cells"] for r in results), Counter())
+    return {
+        "images": len(results),
+        "right_dimensions": ratio(sum(r["located"] for r in results), len(results)),
+        "right_cells": ratio(sum(n for (expected, found), n in cells.items() if expected == found), sum(cells.values())),
+        "right_arrows": ratio(*(sum(sum(r[k].values()) for r in results) for k in ("arrows_right", "arrows_expected"))),
+        "perfect_grids": ratio(sum(r["perfect"] for r in results), len(results)),
+    }
+
+
 def summarize(results: list[dict]) -> dict:
     def total(key: str) -> Counter:
         return sum((r[key] for r in results), Counter())
@@ -75,8 +92,7 @@ def summarize(results: list[dict]) -> dict:
     cells, expected, found, right = (total(k) for k in ("cells", "arrows_expected", "arrows_found", "arrows_right"))
     errors = [r["corner_error"] for r in results if r["corner_error"] is not None]
 
-    def ratio(a: float, b: float) -> float | None:
-        return round(a / b, 4) if b else None
+    names = list(dict.fromkeys(r["scenario"] for r in results))
 
     return {
         "images": len(results),
@@ -94,6 +110,7 @@ def summarize(results: list[dict]) -> dict:
             for t in ARROWS
         },
         "perfect_grids": ratio(sum(r["perfect"] for r in results), len(results)),
+        "scenarios": {name: _summarize_scenario([r for r in results if r["scenario"] == name]) for name in names},
         "imperfect_images": [r["image"] for r in results if not r["perfect"]],
     }
 

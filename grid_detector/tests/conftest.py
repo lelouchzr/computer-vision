@@ -12,6 +12,7 @@ from grid_generator.export import annotate  # noqa: E402
 from grid_generator.grid import Lexicon, generate_grid  # noqa: E402
 from grid_generator.photo import take_photo  # noqa: E402
 from grid_generator.render import draw_page, rectangle  # noqa: E402
+from grid_generator.scenario import Shot  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -28,10 +29,21 @@ def make_page():
 
 
 @pytest.fixture(scope="session")
-def photo(make_page):
-    """JPEG photo of a grid and its annotation."""
+def take(make_page):
+    """Photograph a same grid in given conditions: take(shot) -> (jpeg, annotation)."""
     grid, page = make_page(11, 9, 110, 3)
     x, y = page.origin
     area = rectangle(x, y, x + 9 * 110, y + 11 * 110)
-    jpeg, camera = take_photo(page.image, page.spine, page.glossy, area, (1200, 1600), np.random.default_rng(3))
-    return jpeg, annotate(grid, page, camera, "photo", "test", [3], (1200, 1600))
+
+    def shoot(shot=Shot()):
+        rng = np.random.default_rng(3)
+        jpeg, camera = take_photo(page.image, page.spine, page.glossy, area, (1200, 1600), rng, shot)
+        return jpeg, annotate(grid, page, camera, "photo", "test", [3], (1200, 1600))
+
+    return shoot
+
+
+@pytest.fixture(scope="session")
+def photo(take):
+    """JPEG photo of a grid and its annotation."""
+    return take()

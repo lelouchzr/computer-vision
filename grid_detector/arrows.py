@@ -13,7 +13,7 @@ from itertools import product
 import cv2
 import numpy as np
 
-from .cells import CLUE
+from .cells import CLUE, noise_level
 
 Cell = tuple[int, int]  # (row, column)
 SKIP = 0.04  # start of the cell, hidden by the grid line
@@ -60,7 +60,9 @@ def find_arrows(ink: np.ndarray, types: list[list[str]], cell_size: int, level: 
         if not exits:
             continue
         window = ink[r * cell_size : (r + 1) * cell_size, c * cell_size : (c + 1) * cell_size]
-        sides = {e: _Side(window, e, level) for e in exits}
+        # Pale arrows count as ink in a clean cell, but not the grain of a dark photo.
+        faintest = float(np.clip(6 * noise_level(window), 0.05, level))
+        sides = {e: _Side(window, e, faintest) for e in exits}
         # The two words which may start here are decided together: one drawing cannot serve twice.
         choices = []
         for chosen in product(exits, repeat=len(words)):

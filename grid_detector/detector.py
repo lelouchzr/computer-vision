@@ -7,12 +7,13 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from .arrows import Arrow, find_arrows
+from .arrows import Arrow, find_arrows, find_words
 from .cells import classify, ink_level, ink_map, measure_cells
 from .locate import CELL_SIZE, Mesh, locate_grid, straighten
 
 COLORS = {"empty": (190, 190, 190), "letter": (60, 170, 60), "clue": (210, 110, 30)}  # BGR
 ARROW_COLOR = (40, 40, 230)
+SURE_ARROW_SCORE = 0.7  # average score of the arrows above which the photo is surely upright
 
 
 @dataclass
@@ -30,15 +31,30 @@ class Detection:
 
 
 def detect(image: np.ndarray) -> Detection:
-    """Analyse a BGR image. Raise GridNotFound if it shows no grid."""
+    """Analyse a BGR image, in any orientation. Raise GridNotFound if it shows no grid."""
     mesh = locate_grid(image)
     flat = straighten(image, mesh)
     ink = ink_map(flat, CELL_SIZE)
     level = ink_level(ink)
+    # The lines look the same in the four orientations: only the right one explains the arrows.
+    readings = [_read(ink, level)]
+    if readings[0][0] < SURE_ARROW_SCORE:
+        readings += [_read(np.rot90(ink, turn), level) for turn in (1, 2, 3)]
+    turn = max(range(len(readings)), key=lambda k: readings[k][0])
+    _, types, confidences, arrows = readings[turn]
+    upright = Mesh(np.rot90(mesh.nodes, turn).copy(), mesh.line_score)
+    return Detection(upright, np.rot90(flat, turn).copy(), types, confidences, arrows)
+
+
+def _read(ink: np.ndarray, level: float) -> tuple[float, list[list[str]], list[list[float]], list[Arrow]]:
+    """Cells and arrows, preceded by the average score of the arrows over all the words."""
+    ink = np.ascontiguousarray(ink)
     results = [[classify(cell) for cell in line] for line in measure_cells(ink, CELL_SIZE, level)]
     types = [[kind for kind, _ in line] for line in results]
     confidences = [[confidence for _, confidence in line] for line in results]
-    return Detection(mesh, flat, types, confidences, find_arrows(ink, types, CELL_SIZE, level))
+    arrows = find_arrows(ink, types, CELL_SIZE, level)
+    score = sum(arrow.match.score for arrow in arrows) / max(1, len(find_words(types)))
+    return score, types, confidences, arrows
 
 
 def to_json(detection: Detection, image: np.ndarray, name: str) -> dict:
