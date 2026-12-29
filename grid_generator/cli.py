@@ -16,6 +16,7 @@ from .export import annotate, write_config, write_sample
 from .grid import Lexicon, generate_grid
 from .photo import take_photo
 from .render import draw_page, rectangle
+from .scenario import SCENARIOS, draw_shot
 
 SPLITS = ("train", "val", "test")
 
@@ -94,9 +95,12 @@ def generate_image(index: int, split: str, options: argparse.Namespace) -> str:
     page = draw_page(grid, _fonts(options.cache), cell_size, rng)
     x0, y0 = page.origin
     area = rectangle(x0, y0, x0 + cols * cell_size, y0 + rows * cell_size)
-    jpeg, camera = take_photo(page.image, page.spine, page.glossy, area, output_size, rng)
+    scenario = SCENARIOS[index % len(SCENARIOS)] if options.scenario == "all" else options.scenario
+    shot = draw_shot(scenario, np.random.default_rng([options.seed, 2, index]))
+    jpeg, camera = take_photo(page.image, page.spine, page.glossy, area, output_size, rng, shot)
     name = f"grid_{index:05d}"
-    write_sample(options.output, annotate(grid, page, camera, name, split, seed, output_size), jpeg, options.preview)
+    annotation = annotate(grid, page, camera, name, split, seed, output_size) | {"scenario": scenario}
+    write_sample(options.output, annotation, jpeg, options.preview)
     return name
 
 
@@ -109,6 +113,12 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--output", type=Path, default=OUTPUT, help="output folder (default: data/generated)")
     p.add_argument("--split", type=split_ratios, default=(0.8, 0.1, 0.1), help="train/val/test shares (default: 80/10/10)")
     p.add_argument("--image-size", type=positive_int, default=2000, help="long side of the photos, in pixels (default: 2000)")
+    p.add_argument(
+        "--scenario",
+        choices=(*SCENARIOS, "all"),
+        default="usual",
+        help='quality of the photos: "usual", one exaggerated defect, or "all" in turn (default: usual)',
+    )
     p.add_argument("--preview", action="store_true", help="also write a copy with the annotations drawn on it")
     p.add_argument("--workers", type=positive_int, default=1, help="number of parallel processes (default: 1)")
     p.add_argument("--cache", type=Path, default=CACHE, help="folder of the downloaded CSV and fonts (default: data/raw)")

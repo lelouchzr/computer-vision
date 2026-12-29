@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
+from .scenario import Shot
+
 # World length unit: the height of the page (about 28 cm). z points up, towards the camera.
 
 
@@ -81,7 +83,9 @@ class Camera:
         return px + t * rx, py + t * ry, t
 
 
-def place_camera(page_size, spine, area: np.ndarray, output_size: tuple[int, int], rng: np.random.Generator) -> Camera:
+def place_camera(
+    page_size, spine, area: np.ndarray, output_size: tuple[int, int], rng: np.random.Generator, shot: Shot = Shot()
+) -> Camera:
     """Choose the viewpoint of a casual photographer who keeps the whole `area` in the frame."""
     _, page_height = page_size
     scale = float(page_height)
@@ -97,6 +101,9 @@ def place_camera(page_size, spine, area: np.ndarray, output_size: tuple[int, int
     tilt = np.deg2rad(min(abs(rng.normal(0, 14)), 32))
     # The photographer usually stands at the bottom of the page.
     azimuth = np.deg2rad(rng.normal(90, 50))
+    # Every usual value is drawn even if the scenario replaces it, so that a seed keeps giving the same photos.
+    tilt = tilt if shot.tilt is None else np.deg2rad(shot.tilt)
+    azimuth = azimuth if shot.azimuth is None else np.deg2rad(shot.azimuth)
     distance = rng.uniform(1.25, 2.2)
     position = target + distance * np.array([np.sin(tilt) * np.cos(azimuth), np.sin(tilt) * np.sin(azimuth), np.cos(tilt)])
     forward = (target - position) / distance
@@ -106,6 +113,7 @@ def place_camera(page_size, spine, area: np.ndarray, output_size: tuple[int, int
     right -= (right @ down) * down
     right /= np.linalg.norm(right)
     roll = np.deg2rad(rng.normal(0, 3.5) if rng.random() < 0.8 else rng.uniform(-18, 18))
+    roll = roll if shot.roll is None else np.deg2rad(shot.roll)
     right, down = np.cos(roll) * right + np.sin(roll) * down, np.cos(roll) * down - np.sin(roll) * right
 
     camera = Camera(scale, relief, position, right, down, forward, rng.uniform(-0.05, 0.03))
@@ -113,6 +121,7 @@ def place_camera(page_size, spine, area: np.ndarray, output_size: tuple[int, int
     minimum, maximum = outline.min(0), outline.max(0)
     dimensions = np.array(output_size, float)
     coverage = rng.uniform(0.74, 0.96)
+    coverage = coverage if shot.coverage is None else shot.coverage
     camera.focal = float((coverage * dimensions / (maximum - minimum)).min())
     slack = dimensions - camera.focal * (maximum - minimum)
     camera.center = slack * rng.uniform(0.3, 0.7, 2) - camera.focal * minimum
@@ -236,10 +245,18 @@ def _upscale(coarse: np.ndarray, output_size: tuple[int, int]) -> np.ndarray:
     return cv2.remap(coarse.astype(np.float32), u, v, cv2.INTER_LINEAR)
 
 
-def take_photo(page: np.ndarray, spine, glossy: bool, area: np.ndarray, output_size: tuple[int, int], rng: np.random.Generator):
+def take_photo(
+    page: np.ndarray,
+    spine,
+    glossy: bool,
+    area: np.ndarray,
+    output_size: tuple[int, int],
+    rng: np.random.Generator,
+    shot: Shot = Shot(),
+):
     """Photograph the page. Return the encoded JPEG and the camera, also used for the annotations."""
     page_height, page_width = page.shape[:2]
-    camera = place_camera((page_width, page_height), spine, area, output_size, rng)
+    camera = place_camera((page_width, page_height), spine, area, output_size, rng, shot)
     width, height = output_size
     v, u = np.mgrid[0 : height + GEOMETRY_STEP : GEOMETRY_STEP, 0 : width + GEOMETRY_STEP : GEOMETRY_STEP].astype(np.float64)
     scale = camera.scale
@@ -284,8 +301,21 @@ def take_photo(page: np.ndarray, spine, glossy: bool, area: np.ndarray, output_s
         _place_pen(image, tx, ty, camera, area, output_size, light, rng)
 
     image = _apply_lighting(image, tx, ty, area / scale, glossy, light, rng)
-    image = _apply_optics(image, depth, rng)
-    return _apply_sensor(image, rng), camera
+    image = _apply_harsh_light(image, tx, ty, area / scale, shot, light)
+    image = _apply_optics(image, depth, rng, shot)
+    return _apply_sensor(image, rng, shot), camera
+
+
+def _apply_harsh_light(image, x, y, area, shot: Shot, light):
+    """Hard shadow over a part of the grid, and strong reflection on another part."""
+    if not shot.shadow and not shot.glare:
+        return image
+    center, size = area.mean(0), np.ptp(area, axis=0).max()
+    across = ((x - center[0]) * light[0] + (y - center[1]) * light[1]) / np.hypot(*light[:2]) / size
+    image = image * (1 - shot.shadow * _smoothstep(across / 0.02 + 0.5))[..., None]
+    spot = center - 0.25 * size * light[:2] / np.hypot(*light[:2])
+    distance = np.hypot(x - spot[0], y - spot[1]) / size
+    return (image + shot.glare * np.exp(-((distance / 0.18) ** 2))[..., None]).astype(np.float32)
 
 
 def _apply_lighting(image, x, y, area, glossy, light, rng):
@@ -319,7 +349,7 @@ def _apply_lighting(image, x, y, area, glossy, light, rng):
     return image.astype(np.float32)
 
 
-def _apply_optics(image, depth, rng):
+def _apply_optics(image, depth, rng, shot: Shot):
     """Depth of field, slight motion blur and vignetting."""
     h, w = image.shape[:2]
     unit = max(h, w) / 2000
@@ -327,6 +357,7 @@ def _apply_optics(image, depth, rng):
     blur = np.abs(depth - focus) * rng.uniform(1.0, 5.0) * unit + rng.uniform(0.45, 1.0) * unit
     if rng.random() < 0.12:  # slightly missed focus
         blur = blur + rng.uniform(0.4, 0.8) * unit
+    blur = blur + shot.defocus * unit
     levels = [0.45 * unit, 1.2 * unit, 2.6 * unit, 5.0 * unit]
     versions = [cv2.GaussianBlur(image, (0, 0), max(s, 0.3)) for s in levels]
     blur = np.clip(blur, levels[0], levels[-1]).astype(np.float32)
@@ -336,26 +367,34 @@ def _apply_optics(image, depth, rng):
         result += versions[k] * weight[..., None]
     if rng.random() < 0.25:
         length = rng.uniform(2, 4) * unit
-        n = max(int(np.ceil(length)) | 1, 3)
-        kernel = np.zeros((n, n), np.float32)
-        a, c = rng.uniform(0, np.pi), (n - 1) / 2
-        for t in np.linspace(-length / 2, length / 2, 40):
-            kernel[int(round(np.clip(c + t * np.sin(a), 0, n - 1))), int(round(np.clip(c + t * np.cos(a), 0, n - 1)))] += 1
-        result = cv2.filter2D(result, -1, kernel / kernel.sum(), borderType=cv2.BORDER_REFLECT_101)
+        result = _shake(result, length, rng.uniform(0, np.pi))
+    if shot.motion:
+        result = _shake(result, shot.motion * unit, rng.uniform(0, np.pi))
     v, u = np.mgrid[0:h, 0:w].astype(np.float32)
     r2 = ((u - w / 2) ** 2 + (v - h / 2) ** 2) / (w * w + h * h) * 4
     return result * (1 - rng.uniform(0.05, 0.3) * r2)[..., None]
 
 
-def _apply_sensor(image, rng) -> bytes:
+def _shake(image, length: float, angle: float):
+    """Blur along a straight line."""
+    n = max(int(np.ceil(length)) | 1, 3)
+    kernel = np.zeros((n, n), np.float32)
+    c = (n - 1) / 2
+    for t in np.linspace(-length / 2, length / 2, max(40, 4 * n)):
+        x, y = c + t * np.cos(angle), c + t * np.sin(angle)
+        kernel[int(round(np.clip(y, 0, n - 1))), int(round(np.clip(x, 0, n - 1)))] += 1
+    return cv2.filter2D(image, -1, kernel / kernel.sum(), borderType=cv2.BORDER_REFLECT_101)
+
+
+def _apply_sensor(image, rng, shot: Shot) -> bytes:
     """White balance, exposure, noise, phone processing and JPEG compression."""
     h, w = image.shape[:2]
     warmth = rng.uniform(-1, 1)
     gains = np.array([1 + 0.09 * warmth, 1.0, 1 - 0.17 * warmth], np.float32)
     # Auto exposure: the phone aims for an average brightness.
     white = float(np.quantile(image[::8, ::8].mean(-1), 0.9))
-    image = image * gains * (rng.uniform(0.55, 0.88) / max(white, 0.05))
-    strength = 10 ** rng.uniform(-4.0, -2.7)
+    image = image * gains * (shot.exposure * rng.uniform(0.55, 0.88) / max(white, 0.05))
+    strength = shot.noise * 10 ** rng.uniform(-4.0, -2.7)
     noise = rng.standard_normal((h, w, 3), dtype=np.float32)
     noise = 0.6 * noise + 0.9 * cv2.GaussianBlur(noise, (0, 0), 0.8)
     chroma = cv2.resize(rng.standard_normal((h // 4 + 1, w // 4 + 1, 3), dtype=np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
@@ -367,7 +406,11 @@ def _apply_sensor(image, rng) -> bytes:
     image = image * (1 - contrast) + _smoothstep(image) * contrast
     image = image + rng.uniform(0.2, 0.8) * (image - cv2.GaussianBlur(image, (0, 0), 1.6))
     eight_bits = np.round(np.clip(image, 0, 1) * 255).astype(np.uint8)
+    if shot.detail < 1:
+        small = cv2.resize(eight_bits, None, fx=shot.detail, fy=shot.detail, interpolation=cv2.INTER_AREA)
+        eight_bits = cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
     quality = int(rng.integers(62, 96))
+    quality = quality if shot.quality is None else shot.quality
     success, data = cv2.imencode(".jpg", eight_bits[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, quality])
     if not success:
         raise RuntimeError("JPEG encoding failed.")
