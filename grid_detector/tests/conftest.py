@@ -1,18 +1,14 @@
 import random
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-
-from grid_generator.data import fetch_csv, fetch_fonts, read_clues  # noqa: E402
-from grid_generator.export import annotate  # noqa: E402
-from grid_generator.grid import Lexicon, generate_grid  # noqa: E402
-from grid_generator.photo import take_photo  # noqa: E402
-from grid_generator.render import draw_page, rectangle  # noqa: E402
-from grid_generator.scenario import Shot  # noqa: E402
+from grid_generator.data import fetch_csv, fetch_fonts, read_clues
+from grid_generator.export import annotate
+from grid_generator.grid import Lexicon, generate_grid
+from grid_generator.photo import take_photo
+from grid_generator.render import draw_page, rectangle
+from grid_generator.scenario import Shot
 
 
 @pytest.fixture(scope="session")

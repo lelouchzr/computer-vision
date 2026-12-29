@@ -1,12 +1,7 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-
-from grid_generator.data import fetch_csv, fetch_fonts, read_clues  # noqa: E402
-from grid_generator.grid import Lexicon  # noqa: E402
+from grid_generator.data import fetch_csv, fetch_fonts, read_clues
+from grid_generator.grid import Lexicon
 
 
 @pytest.fixture(scope="session")

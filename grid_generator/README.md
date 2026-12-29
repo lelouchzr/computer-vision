@@ -11,7 +11,7 @@ Generates realistic photos of French arrowword grids, with their annotations. It
 Python 3.12+, from the repository root:
 
 ```
-pip install -r grid_generator/requirements.txt
+pip install -e ".[generator]"
 python -m grid_generator --count 100 --seed 42 --preview
 ```
 
@@ -47,6 +47,7 @@ Images, labels and annotations are split into `train`, `val` and `test`. JSON po
 ## Tests
 
 ```
+pip install -e ".[dev]"
 python -m pytest grid_generator
 ```
 
